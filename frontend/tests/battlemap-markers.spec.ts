@@ -24,6 +24,34 @@ function markerSnapshot(overrides: Partial<BattlemapSnapshot> = {}): BattlemapSn
 }
 
 describe('BattlemapBoard marker tokens', () => {
+  it.each([
+    { role: 'owner', currentParticipantId: 'player-0', isMaster: false, removable: ['Lobo'] },
+    { role: 'other player', currentParticipantId: 'player-1', isMaster: false, removable: [] },
+    { role: 'master', currentParticipantId: 'master', isMaster: true, removable: ['Lobo', 'Goblin'] }
+  ])('shows reserve removal for $role only on eligible tokens', async ({ currentParticipantId, isMaster, removable }) => {
+    const [marker] = markerSnapshot().tokens
+    const reserveToken = { column: null, row: null, positionVersion: null, colorKey: 1 }
+    const wrapper = mount(BattlemapBoard, {
+      props: {
+        battlemap: markerSnapshot({ tokens: [
+          { ...marker!, ...reserveToken },
+          { ...reserveToken, participantId: 'goblin', displayName: 'Goblin', initials: 'GO', isCreature: true },
+          { ...reserveToken, participantId: 'player-0', displayName: 'Lia', initials: 'LI' }
+        ] }),
+        imageSource: 'blob:test', currentParticipantId, isMaster, online: true
+      }
+    })
+    const buttons = wrapper.findAll('.reserve-remove')
+    expect(buttons.map(button => button.attributes('aria-label'))).toEqual(removable.map(name => `Remover ${name} da reserva`))
+    if (removable.includes('Lobo')) {
+      await wrapper.get('[aria-label="Remover Lobo da reserva"]').trigger('click')
+      expect(wrapper.emitted('reserve-token-remove')).toEqual([['marker-1']])
+      expect(wrapper.emitted('move')).toBeUndefined()
+      await wrapper.setProps({ online: false })
+      expect(wrapper.get('[aria-label="Remover Lobo da reserva"]').attributes('disabled')).toBeDefined()
+    }
+  })
+
   it('lets the owning player control their own marker', async () => {
     const wrapper = mount(BattlemapBoard, {
       props: { battlemap: markerSnapshot(), imageSource: 'blob:test', currentParticipantId: 'player-0', isMaster: false, online: true }

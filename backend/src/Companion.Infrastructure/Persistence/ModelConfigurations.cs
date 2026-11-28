@@ -118,6 +118,7 @@ public sealed class CombatantConfiguration : IEntityTypeConfiguration<Combatant>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(60).IsRequired();
         builder.Property(x => x.IsHitPointsHidden);
+        builder.Property(x => x.IsBattlemapTokenRemoved).HasDefaultValue(false);
         builder.Ignore(x => x.IsCreature);
         builder.HasOne<Creature>().WithMany().HasForeignKey(x => x.CreatureId).OnDelete(DeleteBehavior.NoAction);
         builder.Property(x => x.Version).IsRowVersion();

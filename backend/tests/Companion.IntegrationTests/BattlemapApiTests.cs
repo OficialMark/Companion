@@ -7,6 +7,7 @@ namespace Companion.IntegrationTests;
 
 public sealed class BattlemapApiTests(CompanionApiFactory factory) : ApiTestBase(factory)
 {
+    private CompanionApiFactory Factory { get; } = factory;
     private static readonly byte[] TinyPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
 
@@ -124,6 +125,87 @@ public sealed class BattlemapApiTests(CompanionApiFactory factory) : ApiTestBase
         var movedCreature = Assert.Single(movedSnapshot.Tokens, item => item.ParticipantId == creature.Id);
         Assert.Equal(2, movedCreature.Column);
         Assert.Equal(3, movedCreature.Row);
+    }
+
+    [Fact]
+    public async Task Master_can_remove_a_reserved_creature_token_and_keep_the_combatant()
+    {
+        var master = await CreateCampaign("battlemap-creature-remove");
+        var player = await Join(master.PlayerCode, "Ayla");
+        var encounter = await CreateEncounter(master);
+        (await Configure(master, encounter.Id, TinyPng, "image/png", "map.png", 10, 10)).EnsureSuccessStatusCode();
+        var added = await Client.SendAsync(Authenticated(
+            HttpMethod.Post,
+            $"/api/campaigns/{master.CampaignId}/encounters/{encounter.Id}/combatants",
+            master,
+            new AddCombatantRequest("Goblin", 2, 8)));
+        added.EnsureSuccessStatusCode();
+        var updatedEncounter = (await added.Content.ReadFromJsonAsync<EncounterDto>(JsonOptions))!;
+        var creature = Assert.Single(updatedEncounter.Combatants, item => item.ParticipantId is null);
+
+        var forbidden = await RemoveToken(player, encounter.Id, creature.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await RemoveToken(master, encounter.Id, player.ParticipantId)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await RemoveToken(master, encounter.Id, Guid.NewGuid())).StatusCode);
+
+        var moved = await Move(master, encounter.Id, creature.Id, 2, 3, null);
+        moved.EnsureSuccessStatusCode();
+        var onGrid = (await moved.Content.ReadFromJsonAsync<BattlemapSnapshotDto>(JsonOptions))!;
+        var placedCreature = Assert.Single(onGrid.Tokens, item => item.ParticipantId == creature.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await RemoveToken(master, encounter.Id, creature.Id)).StatusCode);
+        (await Move(master, encounter.Id, creature.Id, null, null, placedCreature.PositionVersion)).EnsureSuccessStatusCode();
+
+        var removed = await RemoveToken(master, encounter.Id, creature.Id);
+        removed.EnsureSuccessStatusCode();
+        var updatedMap = (await removed.Content.ReadFromJsonAsync<BattlemapSnapshotDto>(JsonOptions))!;
+        Assert.DoesNotContain(updatedMap.Tokens, item => item.ParticipantId == creature.Id);
+        Assert.Contains(updatedMap.Tokens, item => item.ParticipantId == player.ParticipantId);
+        var playerView = await GetBattlemap(player, encounter.Id);
+        Assert.DoesNotContain(playerView.Tokens, item => item.ParticipantId == creature.Id);
+
+        var campaignResponse = await Client.SendAsync(Authenticated(
+            HttpMethod.Get, $"/api/campaigns/{master.CampaignId}/snapshot", master));
+        campaignResponse.EnsureSuccessStatusCode();
+        var campaign = (await campaignResponse.Content.ReadFromJsonAsync<CampaignSnapshot>(JsonOptions))!;
+        Assert.NotNull(campaign.ActiveEncounter);
+        Assert.Contains(campaign.ActiveEncounter.Combatants, item => item.Id == creature.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Hidden_players_token_disappears_until_the_player_joins_again(bool startsOnGrid)
+    {
+        var master = await CreateCampaign("battlemap-player-visibility");
+        var player = await Join(master.PlayerCode, "Ayla");
+        var other = await Join(master.PlayerCode, "Borin");
+        var encounter = await CreateEncounter(master);
+        (await Configure(master, encounter.Id, TinyPng, "image/png", "map.png", 10, 10)).EnsureSuccessStatusCode();
+        if (startsOnGrid)
+            (await Move(player, encounter.Id, player.ParticipantId, 3, 4, null)).EnsureSuccessStatusCode();
+        var initialInvalidations = BattlemapInvalidations(master.CampaignId, encounter.Id);
+
+        var hidden = await Client.SendAsync(Authenticated(
+            HttpMethod.Put,
+            $"/api/campaigns/{master.CampaignId}/participants/{player.ParticipantId}/panel-visibility",
+            master,
+            new SetParticipantPanelVisibilityRequest(true)));
+        hidden.EnsureSuccessStatusCode();
+        Assert.Equal(initialInvalidations + 1, BattlemapInvalidations(master.CampaignId, encounter.Id));
+        foreach (var observer in new[] { master, other, player })
+        {
+            var snapshot = await GetBattlemap(observer, encounter.Id);
+            Assert.DoesNotContain(snapshot.Tokens, item => item.ParticipantId == player.ParticipantId);
+            Assert.Contains(snapshot.Tokens, item => item.ParticipantId == other.ParticipantId);
+        }
+
+        var rejoined = await Join(master.PlayerCode, "Ayla");
+        Assert.Equal(player.ParticipantId, rejoined.ParticipantId);
+        Assert.Equal(initialInvalidations + 2, BattlemapInvalidations(master.CampaignId, encounter.Id));
+        var restored = await GetBattlemap(other, encounter.Id);
+        var restoredToken = Assert.Single(restored.Tokens, item => item.ParticipantId == player.ParticipantId);
+        Assert.Equal(startsOnGrid ? 3 : (int?)null, restoredToken.Column);
+        Assert.Equal(startsOnGrid ? 4 : (int?)null, restoredToken.Row);
     }
 
     [Fact]
@@ -365,6 +447,36 @@ public sealed class BattlemapApiTests(CompanionApiFactory factory) : ApiTestBase
         removed.EnsureSuccessStatusCode();
     }
 
+    [Fact]
+    public async Task Master_and_marker_owner_can_remove_markers_from_the_reserve()
+    {
+        var master = await CreateCampaign("reserve-marker-remove");
+        var player = await Join(master.PlayerCode, "Ayla");
+        var other = await Join(master.PlayerCode, "Borin");
+        var encounter = await CreateEncounter(master);
+        (await Configure(master, encounter.Id, TinyPng, "image/png", "map.png", 10, 10)).EnsureSuccessStatusCode();
+        (await CreateMarker(player, encounter.Id, "Lobo")).EnsureSuccessStatusCode();
+        var created = await CreateMarker(player, encounter.Id, "Corvo");
+        created.EnsureSuccessStatusCode();
+        var snapshot = (await created.Content.ReadFromJsonAsync<BattlemapSnapshotDto>(JsonOptions))!;
+        var wolf = Assert.Single(snapshot.Tokens, item => item.IsMarker && item.DisplayName == "Lobo");
+        var raven = Assert.Single(snapshot.Tokens, item => item.IsMarker && item.DisplayName == "Corvo");
+        Assert.Null(wolf.Column);
+        Assert.Null(raven.Column);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await RemoveToken(other, encounter.Id, wolf.ParticipantId)).StatusCode);
+        var placed = await Move(player, encounter.Id, wolf.ParticipantId, 1, 2, null);
+        placed.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await RemoveToken(player, encounter.Id, wolf.ParticipantId)).StatusCode);
+        var placedWolf = Assert.Single((await placed.Content.ReadFromJsonAsync<BattlemapSnapshotDto>(JsonOptions))!.Tokens,
+            item => item.ParticipantId == wolf.ParticipantId);
+        (await Move(player, encounter.Id, wolf.ParticipantId, null, null, placedWolf.PositionVersion)).EnsureSuccessStatusCode();
+
+        (await RemoveToken(player, encounter.Id, wolf.ParticipantId)).EnsureSuccessStatusCode();
+        (await RemoveToken(master, encounter.Id, raven.ParticipantId)).EnsureSuccessStatusCode();
+        Assert.DoesNotContain((await GetBattlemap(other, encounter.Id)).Tokens, item => item.IsMarker);
+    }
+
     private Task<HttpResponseMessage> CreateMarker(SessionResponse session, Guid encounterId, string label) =>
         Client.SendAsync(Authenticated(
             HttpMethod.Post,
@@ -377,6 +489,25 @@ public sealed class BattlemapApiTests(CompanionApiFactory factory) : ApiTestBase
             HttpMethod.Delete,
             $"/api/campaigns/{session.CampaignId}/encounters/{encounterId}/battlemap/markers/{markerId}",
             session));
+
+    private Task<HttpResponseMessage> RemoveToken(SessionResponse session, Guid encounterId, Guid tokenId) =>
+        Client.SendAsync(Authenticated(
+            HttpMethod.Delete,
+            $"/api/campaigns/{session.CampaignId}/encounters/{encounterId}/battlemap/tokens/{tokenId}",
+            session));
+
+    private async Task<BattlemapSnapshotDto> GetBattlemap(SessionResponse session, Guid encounterId)
+    {
+        var response = await Client.SendAsync(Authenticated(
+            HttpMethod.Get,
+            $"/api/campaigns/{session.CampaignId}/encounters/{encounterId}/battlemap",
+            session));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<BattlemapSnapshotDto>(JsonOptions))!;
+    }
+
+    private int BattlemapInvalidations(Guid campaignId, Guid encounterId) =>
+        Factory.Notifications.For(campaignId).Count(entry => entry.Type == "BattlemapInvalidated" && entry.EncounterId == encounterId);
 
     private Task<HttpResponseMessage> SetAppearance(
         SessionResponse session, Guid encounterId, Guid tokenId, int footprintSize, IReadOnlyList<string> statusConditions) =>

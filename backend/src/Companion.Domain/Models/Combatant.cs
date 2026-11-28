@@ -36,6 +36,7 @@ public sealed class Combatant
     public int CreationOrder { get; private set; }
     /// <summary>Master-controlled: when true, players do not receive this creature's hit points.</summary>
     public bool IsHitPointsHidden { get; private set; }
+    public bool IsBattlemapTokenRemoved { get; private set; }
     /// <summary>Library creature this combatant was created from (spec 008); null for manual ones.</summary>
     public Guid? CreatureId { get; private set; }
     public const int MaxNameLength = 60;
@@ -45,6 +46,13 @@ public sealed class Combatant
     public byte[] Version { get; private set; } = [];
 
     public bool IsCreature => ParticipantId is null;
+
+    public void RemoveBattlemapToken()
+    {
+        if (!IsCreature)
+            throw new InvalidOperationException("O token de jogador acompanha a visibilidade do participante.");
+        IsBattlemapTokenRemoved = true;
+    }
 
     public void SetHitPointsHidden(bool hidden)
     {

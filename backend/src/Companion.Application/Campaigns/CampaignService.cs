@@ -49,9 +49,13 @@ public sealed class CampaignService(
         var campaign = db.Campaigns.FirstOrDefault(x => x.Id == access.CampaignId)
             ?? throw new AppException(AppErrorKind.NotFound, "Código de acesso inválido.");
         var credential = tokens.Create();
-        var (participant, created) = await OpenAccountAsync(campaign.Id, access.Role, displayName, credential.Hash, cancellationToken);
+        var (participant, created, restored) = await OpenAccountAsync(campaign.Id, access.Role, displayName, credential.Hash, cancellationToken);
         if (created)
             await notifier.NotifyAsync(campaign.Id, "ParticipantJoined", ToDto(participant), cancellationToken);
+        if (restored)
+            await notifier.ParticipantsChangedAsync(campaign.Id, cancellationToken);
+        if (participant.Role == ParticipantRole.Player && (created || restored))
+            await InvalidateActiveBattlemapAsync(campaign.Id, cancellationToken);
         var playerCode = db.CampaignAccessCodes.First(x => x.CampaignId == campaign.Id && x.Role == ParticipantRole.Player).Code;
         return new SessionResponse(campaign.Id, playerCode, null, participant.Id, participant.DisplayName, participant.Role, credential.Token);
     }
@@ -64,18 +68,14 @@ public sealed class CampaignService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<(Participant Participant, bool Created)> OpenAccountAsync(
+    private async Task<(Participant Participant, bool Created, bool Restored)> OpenAccountAsync(
         Guid campaignId, ParticipantRole role, string displayName, byte[] sessionHash, CancellationToken cancellationToken)
     {
         var nameKey = PersonName.Key(displayName);
         var now = timeProvider.GetUtcNow();
         var existing = FindAccount(campaignId, role, nameKey);
         if (existing is not null)
-        {
-            existing.SetHiddenFromPanel(false);
-            await AddSessionAsync(existing, sessionHash, now, cancellationToken);
-            return (existing, false);
-        }
+            return (existing, false, await AddSessionAsync(existing, sessionHash, now, cancellationToken));
 
         var participant = new Participant(Guid.NewGuid(), campaignId, displayName, role, sessionHash, now);
         var session = new ParticipantSession(Guid.NewGuid(), participant.Id, campaignId, sessionHash, now);
@@ -84,7 +84,7 @@ public sealed class CampaignService(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            return (participant, true);
+            return (participant, true, false);
         }
         catch (Exception exception) when (exception.GetType().Name is "DbUpdateException")
         {
@@ -95,18 +95,20 @@ public sealed class CampaignService(
             db.Detach(participant);
             var winner = FindAccount(campaignId, role, nameKey);
             if (winner is null) throw;
-            await AddSessionAsync(winner, sessionHash, now, cancellationToken);
-            return (winner, false);
+            return (winner, false, await AddSessionAsync(winner, sessionHash, now, cancellationToken));
         }
     }
 
     private Participant? FindAccount(Guid campaignId, ParticipantRole role, string nameKey) =>
         db.Participants.FirstOrDefault(x => x.CampaignId == campaignId && x.Role == role && x.NameKey == nameKey);
 
-    private async Task AddSessionAsync(Participant participant, byte[] sessionHash, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<bool> AddSessionAsync(Participant participant, byte[] sessionHash, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var restored = participant.IsHiddenFromPanel;
+        participant.SetHiddenFromPanel(false);
         db.Add(new ParticipantSession(Guid.NewGuid(), participant.Id, participant.CampaignId, sessionHash, now));
         await db.SaveChangesAsync(cancellationToken);
+        return restored;
     }
 
     // Participants.TokenHash (NOT NULL, único): desde a spec 011 a autorização lê só ParticipantSessions,
@@ -169,10 +171,25 @@ public sealed class CampaignService(
 
         var participant = db.Participants.FirstOrDefault(x => x.Id == participantId && x.CampaignId == campaignId)
             ?? throw new AppException(AppErrorKind.NotFound, "Participante não encontrado nesta campanha.");
+        var changed = participant.IsHiddenFromPanel != request.IsHiddenFromPanel;
         participant.SetHiddenFromPanel(request.IsHiddenFromPanel);
         await db.SaveChangesAsync(cancellationToken);
         await notifier.ParticipantsChangedAsync(campaignId, cancellationToken);
+        if (changed && participant.Role == ParticipantRole.Player)
+            await InvalidateActiveBattlemapAsync(campaignId, cancellationToken);
         return ToDto(participant);
+    }
+
+    private async Task InvalidateActiveBattlemapAsync(Guid campaignId, CancellationToken cancellationToken)
+    {
+        var encounterId = db.Encounters.Where(x => x.CampaignId == campaignId && x.Status != EncounterStatus.Ended)
+            .OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefault();
+        if (encounterId is null) return;
+
+        var map = db.Battlemaps.Where(x => x.EncounterId == encounterId)
+            .Select(x => new { x.EncounterId, x.Version }).FirstOrDefault();
+        if (map is not null)
+            await notifier.BattlemapInvalidatedAsync(campaignId, map.EncounterId, DtoMapper.Revision(map.Version), cancellationToken);
     }
 
     public const string CombatProfileFromSheet = "Iniciativa e vida vêm da sua ficha. Edite pela aba Ficha.";

@@ -100,6 +100,8 @@ export function useCompanionApi() {
       request<BattlemapSnapshot>(`/campaigns/${session.campaignId}/encounters/${encounterId}/battlemap/markers`, { method: 'POST', body: JSON.stringify(body) }, session.participantToken),
     removeMarker: (session: Session, encounterId: string, markerId: string) =>
       request<BattlemapSnapshot>(`/campaigns/${session.campaignId}/encounters/${encounterId}/battlemap/markers/${markerId}`, { method: 'DELETE' }, session.participantToken),
+    removeReserveToken: (session: Session, encounterId: string, tokenId: string) =>
+      request<BattlemapSnapshot>(`/campaigns/${session.campaignId}/encounters/${encounterId}/battlemap/tokens/${tokenId}`, { method: 'DELETE' }, session.participantToken),
     setFog: (session: Session, encounterId: string, mask: string | null) =>
       request<BattlemapSnapshot>(`/campaigns/${session.campaignId}/encounters/${encounterId}/battlemap/fog`, { method: 'PUT', body: JSON.stringify({ mask }) }, session.participantToken),
     setHitPointsVisibility: (session: Session, encounterId: string, combatantId: string, hidden: boolean) =>

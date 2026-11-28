@@ -3,7 +3,8 @@ import { useCampaignStore } from '~/stores/campaign'
 import type { BattlemapSnapshot, CampaignEvent } from '~/types/campaign'
 
 const moveBattlemapToken = vi.fn()
-vi.stubGlobal('useCompanionApi', () => ({ moveBattlemapToken }))
+const removeReserveToken = vi.fn()
+vi.stubGlobal('useCompanionApi', () => ({ moveBattlemapToken, removeReserveToken }))
 
 const battlemap: BattlemapSnapshot = {
   id: 'map', encounterId: 'encounter', columns: 10, rows: 10, isGridVisible: true, revision: 'r1',
@@ -45,5 +46,26 @@ describe('battlemap realtime resilience', () => {
     expect(moveBattlemapToken).not.toHaveBeenCalled()
     expect(store.battlemap?.tokens[0]?.column).toBe(1)
     expect(store.error).toContain('Conexão necessária')
+  })
+
+  it('keeps the token in the reserve until the authorized deletion returns a snapshot', async () => {
+    const store = readyStore()
+    store.battlemap!.tokens = [
+      { participantId: 'marker', displayName: 'Lobo', initials: 'L', colorKey: 1, column: null, row: null, positionVersion: null, isMarker: true, ownerParticipantId: 'player' }
+    ]
+    store.connection = 'online'
+    const updated = { ...battlemap, tokens: [] }
+    removeReserveToken.mockResolvedValueOnce(updated)
+    const removal = store.removeReserveToken('marker')
+
+    expect(store.battlemap?.tokens).toHaveLength(1)
+    expect(store.pendingBattlemapTokenId).toBe('marker')
+    await store.moveBattlemapToken('marker', 2, 2)
+    expect(moveBattlemapToken).not.toHaveBeenCalled()
+    await removal
+
+    expect(removeReserveToken).toHaveBeenCalledWith(store.session, 'encounter', 'marker')
+    expect(store.battlemap?.tokens).toEqual([])
+    expect(store.pendingBattlemapTokenId).toBeNull()
   })
 })

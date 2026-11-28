@@ -923,6 +923,11 @@ namespace Companion.Infrastructure.Persistence.SqliteMigrations
                     b.Property<int>("InitiativeModifier")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsBattlemapTokenRemoved")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsHitPointsHidden")
                         .HasColumnType("INTEGER");
 

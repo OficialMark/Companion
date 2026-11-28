@@ -203,7 +203,7 @@ export const useCampaignStore = defineStore('campaign', {
       }
     },
     async moveBattlemapToken(participantId: string, column: number | null, row: number | null) {
-      if (!this.session || !this.battlemap) return
+      if (!this.session || !this.battlemap || this.pendingBattlemapTokenId) return
       if (this.connection !== 'online') {
         this.error = 'Conexão necessária para mover pinos.'
         return
@@ -336,6 +336,22 @@ export const useCampaignStore = defineStore('campaign', {
         this.error = ''
       } catch (error) {
         this.error = (error as Error).message
+      }
+    },
+    async removeReserveToken(tokenId: string) {
+      if (this.connection !== 'online' || !this.session || !this.battlemap || this.pendingBattlemapTokenId) return
+      const encounterId = this.battlemap.encounterId
+      this.pendingBattlemapTokenId = tokenId
+      try {
+        const updated = await useCompanionApi().removeReserveToken(this.session, encounterId, tokenId)
+        if (this.battlemap?.encounterId === encounterId) this.battlemap = updated
+        this.error = ''
+      } catch (error) {
+        this.error = (error as Error).message
+        const status = (error as Error & { status?: number }).status
+        if (status === 404 || status === 409) await this.refreshBattlemap().catch(() => {})
+      } finally {
+        if (this.pendingBattlemapTokenId === tokenId) this.pendingBattlemapTokenId = null
       }
     },
     async applyEvent(event: CampaignEvent) {

@@ -34,6 +34,7 @@ const emit = defineEmits<{
   'token-appearance-commit': [tokenId: string, draft: TokenAppearanceDraft]
   'create-marker': [label: string]
   'marker-remove': [markerId: string]
+  'reserve-token-remove': [tokenId: string]
   'fog-commit': [mask: string | null]
   /** combatantId = null applies to every creature of the encounter. */
   'hit-points-visibility': [combatantId: string | null, hidden: boolean]
@@ -147,6 +148,15 @@ function controllable(token: BattlemapToken) {
   return !token.isCreature && token.participantId === props.currentParticipantId
 }
 
+function canRemoveFromReserve(token: BattlemapToken) {
+  return (token.isMarker || token.isCreature) && controllable(token)
+}
+
+function removeTokenFromPanel(token: BattlemapToken) {
+  if (token.column === null || token.row === null) emit('reserve-token-remove', token.participantId)
+  else emit('marker-remove', token.participantId)
+}
+
 // A creature token's `participantId` field actually holds its Combatant.id (see
 // BattlemapService.ToSnapshot); a player token's `participantId` matches
 // Combatant.participantId. Both cases are covered by checking either field.
@@ -238,6 +248,10 @@ function closeAttackAreaPanel() {
   }
   selectedParticipantId.value = null
 }
+
+watch(selectedToken, token => {
+  if (!token && selectedParticipantId.value) closeAttackAreaPanel()
+})
 
 const areaTokens = computed(() => positionedTokens.value.filter(token => areaGeometry(token) !== null))
 
@@ -844,24 +858,37 @@ onBeforeUnmount(() => observer?.disconnect())
       @remove="emit('attack-area-remove', activeAttackAreaToken!.participantId)"
       @appearance-change="draft => tokenAppearance.preview(activeAttackAreaToken!.participantId, draft)"
       @appearance-commit="draft => emit('token-appearance-commit', activeAttackAreaToken!.participantId, draft)"
-      @remove-token="emit('marker-remove', activeAttackAreaToken!.participantId)"
+      @remove-token="removeTokenFromPanel(activeAttackAreaToken!)"
       @hit-points-visibility="hidden => emit('hit-points-visibility', activeAttackAreaToken!.participantId, hidden)"
       @close="closeAttackAreaPanel"
     />
 
     <div v-if="reserveTokens.length" class="battlemap-reserve" role="group" aria-label="Pinos na reserva">
       <p class="reserve-label"><Icon name="lucide:package" />Reserva</p>
-      <button
-        v-for="token in reserveTokens"
-        :key="token.participantId"
-        :data-participant-id="token.participantId"
-        class="reserve-token"
-        :class="[{ selected: selectedParticipantId === token.participantId, defeated: defeatedSet.has(token.participantId) }, `token-color-${token.colorKey}`]"
-        type="button"
-        :disabled="!online || !controllable(token)"
-        :title="controllable(token) ? `Selecionar ${token.displayName} e escolher uma célula` : token.displayName"
-        @click="selectToken(token)"
-      ><span class="reserve-initials" :class="{ 'has-photo': photoFor(token) }"><img v-if="photoFor(token)" :src="photoFor(token)!" alt="" draggable="false"><template v-else>{{ token.initials }}</template></span> <span class="reserve-name">{{ token.displayName }}</span><Icon v-if="defeatedSet.has(token.participantId)" name="lucide:skull" class="reserve-kind" /></button>
+      <div v-for="token in reserveTokens" :key="token.participantId" class="reserve-entry">
+        <button
+          :data-participant-id="token.participantId"
+          class="reserve-token"
+          :class="[{ selected: selectedParticipantId === token.participantId, defeated: defeatedSet.has(token.participantId) }, `token-color-${token.colorKey}`]"
+          type="button"
+          :disabled="!online || !controllable(token) || pendingParticipantId === token.participantId"
+          :title="controllable(token) ? `Selecionar ${token.displayName} e escolher uma célula` : token.displayName"
+          @click="selectToken(token)"
+        >
+          <span class="reserve-initials" :class="{ 'has-photo': photoFor(token) }"><img v-if="photoFor(token)" :src="photoFor(token)!" alt="" draggable="false"><template v-else>{{ token.initials }}</template></span>
+          <span class="reserve-name">{{ token.displayName }}</span>
+          <Icon v-if="defeatedSet.has(token.participantId)" name="lucide:skull" class="reserve-kind" />
+        </button>
+        <button
+          v-if="canRemoveFromReserve(token)"
+          class="button ghost danger reserve-remove"
+          type="button"
+          :aria-label="`Remover ${token.displayName} da reserva`"
+          :title="`Remover ${token.displayName} da reserva`"
+          :disabled="!online || pendingParticipantId !== null"
+          @click="emit('reserve-token-remove', token.participantId)"
+        ><Icon name="lucide:trash-2" /></button>
+      </div>
     </div>
     <form v-if="online" class="battlemap-new-marker" aria-label="Inserir token representativo" @submit.prevent="submitNewMarker">
       <input

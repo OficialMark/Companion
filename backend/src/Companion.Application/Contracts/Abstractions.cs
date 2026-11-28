@@ -102,6 +102,8 @@ public interface ICompanionDbContext
     void MarkModified(CharacterSheet sheet);
     /// <summary>Forces an UPDATE of the encounter row so its rowversion changes (optimistic concurrency).</summary>
     void MarkModified(Encounter encounter);
+    /// <summary>Checks the combatant version when its token position changes.</summary>
+    void MarkModified(Combatant combatant);
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<bool> DeleteCampaignAggregateAsync(Guid campaignId, CancellationToken cancellationToken = default);
 }

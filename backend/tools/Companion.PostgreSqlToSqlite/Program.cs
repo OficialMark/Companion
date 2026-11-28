@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Companion.Domain.Models;
 using Companion.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -113,6 +114,9 @@ static async Task ConvertAsync(string sourceString, string output)
             var targetColumns = new HashSet<string>(StringComparer.Ordinal);
             while (await reader.ReadAsync())
                 targetColumns.Add(reader.GetString(1));
+            // A PostgreSQL backup from before this migration uses SQLite's default (false).
+            if (table == "Combatants" && !columns.Contains(nameof(Combatant.IsBattlemapTokenRemoved)))
+                targetColumns.Remove(nameof(Combatant.IsBattlemapTokenRemoved));
             if (!targetColumns.SetEquals(columns))
                 throw new InvalidOperationException($"Colunas diferentes entre os bancos na tabela {table}.");
         }

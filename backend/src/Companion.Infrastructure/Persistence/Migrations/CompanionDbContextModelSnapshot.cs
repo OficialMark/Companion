@@ -936,6 +936,11 @@ namespace Companion.Infrastructure.Persistence.Migrations
                     b.Property<int>("InitiativeModifier")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsBattlemapTokenRemoved")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsHitPointsHidden")
                         .HasColumnType("bit");
 

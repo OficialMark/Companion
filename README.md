@@ -133,6 +133,8 @@ Durante um encontro, o mestre pode publicar uma imagem PNG, JPEG ou WebP de até
 
 O visualizador mantém uma área estável em desktop e Android, usa células com escala inicial próxima de 40 px e oferece pan, zoom, ajuste total, arraste, seleção por toque e navegação por teclado. O estado confirmado é persistido no banco e ressincronizado por snapshot após eventos SignalR ou reconexão.
 
+Na **Reserva**, o mestre pode remover qualquer token de criatura ou token avulso. Cada jogador pode remover os tokens avulsos que adicionou. Remover o token de uma criatura preserva seu lugar no encontro. Quando o mestre oculta um jogador do painel de participantes, o pino pessoal some do mapa e da reserva. Ao entrar novamente com o mesmo nome, o jogador recupera o pino na posição anterior.
+
 Ao publicar ou substituir a imagem, a prévia já traz o editor de névoa: um mapa novo começa todo coberto, e a névoa desenhada vai junto com a imagem, então os jogadores nunca recebem o mapa descoberto. No mapa publicado, o botão **Névoa** permite cobrir e revelar com pincel ou retângulo; criaturas totalmente cobertas não são enviadas aos jogadores.
 
 ## Biblioteca de criaturas

@@ -358,6 +358,7 @@ onBeforeUnmount(() => {
               @token-appearance-commit="commitTokenAppearance"
               @create-marker="createMarker"
               @marker-remove="removeMarker"
+              @reserve-token-remove="store.removeReserveToken"
               :fog-saving="store.fogSaving"
               @fog-commit="commitFog"
               @hit-points-visibility="setHitPointsVisibility"
