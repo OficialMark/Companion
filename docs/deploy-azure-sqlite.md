@@ -74,4 +74,6 @@ Abra uma campanha antiga, confira imagens ou anexos e faça uma rolagem com dois
 
 Para um backup com a API em execução, use o comando `.backup` do `sqlite3` e transfira a cópia para fora da VM. Se preferir copiar o arquivo diretamente, pare a API primeiro e confira que nenhum outro processo está usando o banco. [Backup de um SQLite em execução](https://sqlite.org/backup.html)
 
+Para verificar a versão, validar o backup e transportar os dados para outro schema, veja o [guia do schema, backup e migrações SQLite](schema-sqlite.md).
+
 Para voltar antes de aceitar gravações no SQLite, retire as duas variáveis novas do `.env` e rode `sudo docker compose up -d --no-build --wait api`. O Compose volta a usar `COMPANION_POSTGRES_TARGET`. Se o SQLite já tiver recebido novas gravações, reconcilie os dados antes de voltar.
