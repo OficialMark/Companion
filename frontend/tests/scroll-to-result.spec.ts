@@ -74,6 +74,44 @@ describe('scrollToResult (spec 012, FR-007)', () => {
     session.restore()
   })
 
+  it('reveals and restores the dice column without scrolling the page', () => {
+    const panel = document.createElement('section')
+    panel.className = 'table-dice'
+    panel.style.overflowY = 'auto'
+    panel.getBoundingClientRect = () => new DOMRect(0, 100, 100, 400)
+    Object.defineProperties(panel, {
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 700 }
+    })
+    panel.scrollTop = 80
+    const panelScrollTo = vi.fn(({ top }: ScrollToOptions) => { panel.scrollTop = top ?? panel.scrollTop })
+    Object.defineProperty(panel, 'scrollTo', { value: panelScrollTo })
+    const stage = document.createElement('div')
+    stage.getBoundingClientRect = () => new DOMRect(0, 460, 100, 100)
+    panel.append(stage)
+    const dashboard = document.createElement('div')
+    dashboard.className = 'dashboard'
+    const sheet = document.createElement('div')
+    sheet.dataset.sheetSummary = ''
+    sheet.getBoundingClientRect = () => new DOMRect(0, 20, 100, 60)
+    dashboard.append(sheet, panel)
+    document.body.append(dashboard)
+    const session = createResultScrollSession()
+
+    try {
+      session.show(stage)
+      expect(panelScrollTo).toHaveBeenLastCalledWith({ top: 140, behavior: 'smooth' })
+      expect(scrolls).toEqual([])
+      expect(windowY).toBe(120)
+      session.restore()
+      expect(panelScrollTo).toHaveBeenLastCalledWith({ top: 80, left: 0, behavior: 'smooth' })
+      expect(windowScrolls).toEqual([])
+    } finally {
+      session.restore()
+      dashboard.remove()
+    }
+  })
+
   it('jumps without animation when the user asked for reduced motion', () => {
     stubReducedMotion(true)
     const element = document.createElement('div')

@@ -52,9 +52,25 @@ test('the player keeps "Rolar" on screen while the Mesa scrolls (1280x800)', asy
   await page.getByRole('button', { name: 'Entrar na campanha' }).click()
   await page.locator('[data-roll-go]').waitFor()
   await expect(page.locator('.table-participants .participant-list > li')).toHaveCount(6)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.locator('[data-die="d20"]').first().click()
-  await page.locator('[data-roll-go]').click()
+  const diceColumn = page.locator('.table-dice')
+  const windowTop = await diceColumn.evaluate(column => {
+    window.scrollTo(0, 40)
+    column.scrollTop = 0
+    return window.scrollY
+  })
+  expect(windowTop).toBeGreaterThan(0)
+  const rollButton = page.locator('[data-roll-go]')
+  await expect(rollButton).toBeInViewport()
+  // Trigger the visible button without letting Playwright reposition the page for the click.
+  await rollButton.evaluate(button => (button as HTMLButtonElement).click())
+  await expect.poll(() => diceColumn.evaluate(column => column.scrollTop)).toBeGreaterThan(0)
+  await expect(page.locator('[data-roll-stage]')).toBeInViewport({ ratio: 0.9 })
+  expect(await page.evaluate(() => window.scrollY)).toBe(windowTop)
   await page.locator('[data-roll-last-chip]').waitFor({ timeout: 10_000 })
+  await expect.poll(() => diceColumn.evaluate(column => column.scrollTop)).toBe(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(windowTop)
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(400)
 

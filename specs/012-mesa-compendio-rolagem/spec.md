@@ -92,7 +92,7 @@ O código reservado do mestre sai do corpo da Mesa e vai para a barra superior, 
 - **FR-004**: Cada magia do catálogo MUST ter o nome em inglês quando ele existir, vindo de uma tabela fixa, versionada e validada.
 - **FR-005**: Na visão completa, o jogador MUST usar o mesmo painel de rolagem da ficha do Modo Jogo.
 - **FR-006**: Na visão completa e no Modo Jogo, o mestre MUST ter um seletor de ficha com as criaturas da biblioteca presentes no encontro ativo, mais "Rolagem livre". Escolhida uma criatura, a rolagem usa os atributos dela e é rotulada com o nome do combatente.
-- **FR-007**: Toda rolagem feita pelos painéis da Mesa MUST, ao revelar o resultado, rolar a página até o resultado e anunciá-lo para leitores de tela, respeitando "reduzir movimento".
+- **FR-007**: Toda rolagem feita pelos painéis da Mesa MUST, ao revelar o resultado, exibi-lo na área visível e anunciá-lo para leitores de tela, respeitando "reduzir movimento". Quando a coluna de rolagem tiver rolagem própria, o ajuste deve ocorrer apenas nela.
 - **FR-008**: Os títulos de grupo do seletor de fonte MUST ter fundo um tom mais escuro que as opções, com contraste de texto de no mínimo 4,5:1.
 - **FR-009**: O código do mestre MUST sair do corpo da Mesa e ficar na barra superior, mascarado por padrão, com um botão de olho que alterna mostrar e ocultar. Só o mestre vê esse controle.
 - **FR-010**: O painel de rodapé "Perfil de combate" do jogador MUST ser substituído por um resumo compacto que abre o modal de overview da ficha.
