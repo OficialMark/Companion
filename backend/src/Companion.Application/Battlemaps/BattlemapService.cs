@@ -117,8 +117,9 @@ public sealed class BattlemapService(
         var snapshot = ToSnapshot(campaignId, battlemap, master);
         await notifier.BattlemapInvalidatedAsync(
             campaignId, encounterId, snapshot.Revision, cancellationToken);
+        var visibleTokenIds = snapshot.Tokens.Select(x => x.ParticipantId).ToHashSet();
         return new BattlemapConfigurationResult(
-            new ReplaceBattlemapResultDto(snapshot, returnedToReserve), created);
+            new ReplaceBattlemapResultDto(snapshot, returnedToReserve.Where(visibleTokenIds.Contains).ToArray()), created);
     }
 
     public async Task<BattlemapSnapshotDto> MoveAsync(
@@ -162,6 +163,7 @@ public sealed class BattlemapService(
             {
                 EnsureRevision(request.ExpectedPositionVersion, position.Version, "A posição do pino mudou. Atualize o mapa.");
                 db.Remove(position);
+                if (combatant is not null) db.MarkModified(combatant);
                 await db.SaveChangesAsync(cancellationToken);
                 var reserveSnapshot = ToSnapshot(campaignId, battlemap, actor);
                 await notifier.BattlemapInvalidatedAsync(campaignId, encounterId, reserveSnapshot.Revision, cancellationToken);
@@ -189,6 +191,7 @@ public sealed class BattlemapService(
             position.Move(request.Column.Value, request.Row!.Value, now);
         }
 
+        if (combatant is not null) db.MarkModified(combatant);
         await db.SaveChangesAsync(cancellationToken);
         var snapshot = ToSnapshot(campaignId, battlemap, actor);
         await notifier.BattlemapInvalidatedAsync(
@@ -432,14 +435,52 @@ public sealed class BattlemapService(
         if (actor.Role != ParticipantRole.Master && marker.OwnerParticipantId != actor.Id)
             throw new AppException(AppErrorKind.Forbidden, "Você só pode remover um token representativo próprio.");
 
+        DeleteMarker(marker);
+        return await SaveTokenRemovalAsync(campaignId, encounter.Id, battlemap, actor, cancellationToken);
+    }
+
+    public async Task<BattlemapSnapshotDto> RemoveReserveTokenAsync(
+        Guid campaignId, Guid encounterId, Guid tokenId, string token, CancellationToken cancellationToken)
+    {
+        var actor = authorization.Require(campaignId, token);
+        var encounter = RequireEncounter(campaignId, encounterId);
+        var battlemap = db.Battlemaps.SingleOrDefault(x => x.EncounterId == encounterId)
+            ?? throw new AppException(AppErrorKind.NotFound, "O encontro ainda não possui battlemap.");
+        var (participant, combatant, marker) = ResolveToken(campaignId, encounter.Id, battlemap.Id, tokenId);
+        if (participant is not null)
+            throw new AppException(AppErrorKind.Forbidden, "O token de jogador acompanha a visibilidade do participante.");
+        if (combatant is null && marker is null)
+            throw new AppException(AppErrorKind.NotFound, "O token não foi encontrado.");
+        if (!CanControl(actor, participant, marker))
+            throw new AppException(AppErrorKind.Forbidden, "Você só pode remover tokens que colocou.");
+
+        var isOnMap = marker is not null
+            ? db.BattlemapTokenPositions.Any(x => x.BattlemapId == battlemap.Id && x.MarkerId == tokenId)
+            : db.BattlemapTokenPositions.Any(x => x.BattlemapId == battlemap.Id && x.CombatantId == tokenId);
+        if (isOnMap)
+            throw new AppException(AppErrorKind.Conflict, "Esse token já está no mapa. Atualize a reserva.");
+
+        if (marker is not null) DeleteMarker(marker);
+        else combatant!.RemoveBattlemapToken();
+
+        return await SaveTokenRemovalAsync(campaignId, encounter.Id, battlemap, actor, cancellationToken);
+    }
+
+    private void DeleteMarker(BattlemapMarker marker)
+    {
+        var markerId = marker.Id;
         foreach (var position in db.BattlemapTokenPositions.Where(x => x.MarkerId == markerId).ToArray()) db.Remove(position);
         foreach (var area in db.AttackAreas.Where(x => x.MarkerId == markerId).ToArray()) db.Remove(area);
         foreach (var appearance in db.TokenAppearances.Where(x => x.MarkerId == markerId).ToArray()) db.Remove(appearance);
         db.Remove(marker);
+    }
 
+    private async Task<BattlemapSnapshotDto> SaveTokenRemovalAsync(
+        Guid campaignId, Guid encounterId, Battlemap battlemap, Participant actor, CancellationToken cancellationToken)
+    {
         await db.SaveChangesAsync(cancellationToken);
         var snapshot = ToSnapshot(campaignId, battlemap, actor);
-        await notifier.BattlemapInvalidatedAsync(campaignId, encounter.Id, snapshot.Revision, cancellationToken);
+        await notifier.BattlemapInvalidatedAsync(campaignId, encounterId, snapshot.Revision, cancellationToken);
         return snapshot;
     }
 
@@ -463,9 +504,10 @@ public sealed class BattlemapService(
         Guid campaignId, Guid encounterId, Guid battlemapId, Guid tokenId)
     {
         var participant = db.Participants.SingleOrDefault(x =>
-            x.CampaignId == campaignId && x.Id == tokenId && x.Role == ParticipantRole.Player);
+            x.CampaignId == campaignId && x.Id == tokenId && x.Role == ParticipantRole.Player && !x.IsHiddenFromPanel);
         if (participant is not null) return (participant, null, null);
-        var combatant = db.Combatants.SingleOrDefault(x => x.EncounterId == encounterId && x.Id == tokenId && x.ParticipantId == null);
+        var combatant = db.Combatants.SingleOrDefault(x => x.EncounterId == encounterId && x.Id == tokenId
+            && x.ParticipantId == null && !x.IsBattlemapTokenRemoved);
         if (combatant is not null) return (null, combatant, null);
         var marker = db.BattlemapMarkers.SingleOrDefault(x => x.Id == tokenId && x.BattlemapId == battlemapId);
         return (null, null, marker);
@@ -528,7 +570,7 @@ public sealed class BattlemapService(
         var markerAppearances = appearances.Where(x => x.MarkerId.HasValue)
             .ToDictionary(x => x.MarkerId!.Value);
         var playerTokens = db.Participants
-            .Where(x => x.CampaignId == campaignId && x.Role == ParticipantRole.Player)
+            .Where(x => x.CampaignId == campaignId && x.Role == ParticipantRole.Player && !x.IsHiddenFromPanel)
             .OrderBy(x => x.CreatedAt)
             .AsEnumerable()
             .Select(participant =>
@@ -550,7 +592,7 @@ public sealed class BattlemapService(
                     RollPreset: isMaster || participant.Id == observer.Id ? Preset(appearance) : null);
             });
         var creatureCombatants = db.Combatants
-            .Where(x => x.EncounterId == battlemap.EncounterId && x.ParticipantId == null)
+            .Where(x => x.EncounterId == battlemap.EncounterId && x.ParticipantId == null && !x.IsBattlemapTokenRemoved)
             .OrderBy(x => x.CreationOrder)
             .ToArray();
         var linkedIds = creatureCombatants.Where(x => x.CreatureId != null).Select(x => x.CreatureId!.Value).Distinct().ToArray();

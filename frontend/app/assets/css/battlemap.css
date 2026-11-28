@@ -115,6 +115,8 @@
 /* Reserve */
 .battlemap-reserve { min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px dashed var(--line); border-radius: 12px; padding: 8px; }
 .reserve-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 0 6px; color: var(--muted); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.reserve-entry { display: inline-flex; align-items: center; gap: 2px; }
+.reserve-entry .reserve-remove { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
 .reserve-token { min-height: 40px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px 0 4px; color: var(--ink); background: rgba(255,255,255,.03); cursor: pointer; transition: border-color .15s, background .15s; }
 .reserve-token:hover:not(:disabled) { border-color: var(--line-strong); }
 .reserve-initials { width: 32px; height: 32px; display: grid; place-items: center; border: 1.5px solid #fff8e9; border-radius: 50%; color: #fff; background: var(--token-color, #8e3451); font-size: .72rem; font-weight: 800; text-shadow: 0 1px 2px rgba(0,0,0,.55); }
@@ -243,7 +245,7 @@
   .battlemap-board { min-height: 300px; max-height: 64svh; }
   .battlemap-toolbar .button.compact { min-height: 44px; }
   .battlemap-reserve { max-height: 132px; overflow-y: auto; }
-  .reserve-token { min-height: 44px; }
+  .reserve-token, .reserve-entry .reserve-remove { min-height: 44px; }
   .attack-area-shapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .attack-area-actions .button { flex: 1 1 auto; }
 }

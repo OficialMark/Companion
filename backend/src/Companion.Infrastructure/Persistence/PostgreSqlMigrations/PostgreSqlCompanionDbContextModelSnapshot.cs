@@ -936,6 +936,11 @@ namespace Companion.Infrastructure.Persistence.PostgreSqlMigrations
                     b.Property<int>("InitiativeModifier")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsBattlemapTokenRemoved")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsHitPointsHidden")
                         .HasColumnType("boolean");
 
