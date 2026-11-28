@@ -37,7 +37,14 @@ function fullyVisible(rect: DOMRect, ancestors: HTMLElement[], bottom: number) {
   })
 }
 
-/** Moves only a clipped edge into view, then returns when the animation leaves unless the user navigated. */
+function diceScrollPanel(element: Element) {
+  const panel = element.closest<HTMLElement>('.table-dice')
+  if (!panel || panel.clientHeight === 0) return null
+  const overflow = getComputedStyle(panel).overflowY
+  return overflow === 'auto' || overflow === 'scroll' ? panel : null
+}
+
+/** Moves a clipped result into view, then returns when the animation leaves unless the user navigated. */
 export function createResultScrollSession(): ResultScrollSession {
   let originalWindow: { top: number; left: number } | null = null
   let originalContainers: ScrollSnapshot[] = []
@@ -54,27 +61,44 @@ export function createResultScrollSession(): ResultScrollSession {
     listening = false
     for (const event of USER_NAVIGATION_EVENTS) window.removeEventListener(event, noteNavigation, { capture: true })
   }
+  function remember(containers: HTMLElement[]) {
+    for (const element of containers) {
+      if (!originalContainers.some(snapshot => snapshot.element === element)) {
+        originalContainers.push({ element, top: element.scrollTop, left: element.scrollLeft })
+      }
+    }
+    listen()
+  }
   function show(element: Element | null | undefined) {
-    if (!element || typeof element.scrollIntoView !== 'function' || userNavigated) return
+    if (!element || userNavigated) return
     const rect = element.getBoundingClientRect()
-    const bottom = visibleBottom(element, rect)
     const height = document.documentElement.clientHeight || window.innerHeight
+    const panel = diceScrollPanel(element)
+    const bottom = panel ? height : visibleBottom(element, rect)
     const inset = height - bottom
     if (element instanceof HTMLElement) {
       element.style.setProperty('--roll-footer-inset', inset ? `${inset}px` : '')
     }
-    const ancestors = scrollableAncestors(element)
-    if (fullyVisible(rect, ancestors, bottom)) return
-    if (!originalWindow) {
-      originalWindow = { top: window.scrollY, left: window.scrollX }
-      originalContainers = ancestors.map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }))
-      userNavigated = false
-      listen()
-    } else {
-      const known = new Set(originalContainers.map(snapshot => snapshot.element))
-      originalContainers.push(...ancestors.filter(element => !known.has(element))
-        .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft })))
+    if (panel) {
+      const panelTop = panel.getBoundingClientRect().top + panel.clientTop
+      const visibleTop = Math.max(0, panelTop)
+      const visibleEnd = Math.min(bottom, panelTop + panel.clientHeight)
+      if (visibleEnd <= visibleTop || (rect.top >= visibleTop && rect.bottom <= visibleEnd)) return
+      if (rect.top < visibleTop && rect.bottom > visibleEnd) return
+      const delta = rect.top < visibleTop || rect.height > visibleEnd - visibleTop
+        ? rect.top - visibleTop
+        : rect.bottom - visibleEnd
+      const top = Math.max(0, Math.min(panel.scrollHeight - panel.clientHeight, panel.scrollTop + delta))
+      if (top !== panel.scrollTop) {
+        remember([panel])
+        panel.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' })
+      }
+      return
     }
+    const ancestors = scrollableAncestors(element)
+    if (typeof element.scrollIntoView !== 'function' || fullyVisible(rect, ancestors, bottom)) return
+    originalWindow ??= { top: window.scrollY, left: window.scrollX }
+    remember(ancestors)
     const block = inset && rect.height + 32 > bottom ? 'start' : 'nearest'
     element.scrollIntoView({ block, inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
   }
@@ -82,16 +106,16 @@ export function createResultScrollSession(): ResultScrollSession {
     unlisten()
     const windowPosition = originalWindow
     const containers = originalContainers
-    const shouldRestore = Boolean(windowPosition) && !userNavigated
+    const shouldRestore = !userNavigated
     originalWindow = null; originalContainers = []; userNavigated = false
-    if (!shouldRestore || !windowPosition) return
+    if (!shouldRestore) return
     const behavior = reducedMotion() ? 'auto' : 'smooth'
     for (const { element, top, left } of containers) {
       if (Math.abs(element.scrollTop - top) <= 1 && Math.abs(element.scrollLeft - left) <= 1) continue
       if (typeof element.scrollTo === 'function') element.scrollTo({ top, left, behavior })
       else { element.scrollTop = top; element.scrollLeft = left }
     }
-    if (Math.abs(window.scrollY - windowPosition.top) > 1 || Math.abs(window.scrollX - windowPosition.left) > 1)
+    if (windowPosition && (Math.abs(window.scrollY - windowPosition.top) > 1 || Math.abs(window.scrollX - windowPosition.left) > 1))
       window.scrollTo({ top: windowPosition.top, left: windowPosition.left, behavior })
   }
   return { show, restore }
