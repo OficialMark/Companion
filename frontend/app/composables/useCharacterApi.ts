@@ -7,11 +7,13 @@ import type {
 
 /**
  * HTTP calls of the player's character sheet and the catalogs (spec 011, contracts/character-api.md).
- * No call carries a participant id: the server always uses the caller's own session.
+ * Without `participantId` every sheet call goes to participants/me (the caller's own sheet). With it,
+ * the same calls go to that participant's sheet: the master opening a player from the table
+ * (2026-12-03). The server refuses the id to anyone but the campaign's master.
  */
-export function useCharacterApi() {
+export function useCharacterApi(participantId: string | null = null) {
   const { request } = useCompanionApi()
-  const base = (session: Session) => `/campaigns/${session.campaignId}/participants/me/character`
+  const base = (session: Session) => `/campaigns/${session.campaignId}/participants/${participantId ?? 'me'}/character`
   const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
   const send = <T>(session: Session, path: string, init: RequestInit = {}) => request<T>(path, init, session.participantToken)
 
@@ -36,8 +38,9 @@ export function useCharacterApi() {
       send<Character>(session, base(session), json('PUT', { data: sheet, version })),
 
     addItem: (session: Session, item: InventoryItemData) => send<Character>(session, `${base(session)}/items`, json('POST', { data: item })),
-    addItemFromCatalog: (session: Session, catalogItemId: string, quantity = 1) =>
-      send<Character>(session, `${base(session)}/items/from-catalog`, json('POST', { catalogItemId, quantity })),
+    /** `baseCatalogItemId`: the mundane weapon or armor a generic magic item ("Arma +1") is built on. */
+    addItemFromCatalog: (session: Session, catalogItemId: string, quantity = 1, baseCatalogItemId?: string) =>
+      send<Character>(session, `${base(session)}/items/from-catalog`, json('POST', { catalogItemId, quantity, baseCatalogItemId })),
     saveItem: (session: Session, itemId: string, item: InventoryItemData, version: string) =>
       send<Character>(session, `${base(session)}/items/${itemId}`, json('PUT', { data: item, version })),
     equipItem: (session: Session, itemId: string, equipped: boolean) =>

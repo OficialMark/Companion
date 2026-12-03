@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import type { SavedRoll } from '~/types/character'
 import SavedRollEditor from '~/components/character/SavedRollEditor.vue'
 import { configFromSavedRoll, resolveRoll } from '~/utils/playerRoll'
@@ -8,7 +9,7 @@ import { focusAfterRender, rowOf } from '~/utils/focus'
  * "Rolagens" tab of the sheet (spec 011, US6): the saved rolls with their live expression, built from
  * the current sheet, and actions to create, edit, duplicate and remove them.
  */
-const character = useCharacterStore()
+const character = useSheetStore()
 
 const rolls = computed(() => [...(character.character?.savedRolls ?? [])].sort((a, b) => a.sortOrder - b.sortOrder))
 const editing = ref<SavedRoll | null>(null)

@@ -113,14 +113,14 @@ describe('Catálogo de itens', () => {
     expect(wrapper.get('[data-base-step]').text()).toContain('Escolha a arma base')
     expect(lastQuery(api.listCatalogItems)).toMatchObject({ mundane: true, category: 'Weapon' })
 
+    api.addItemFromCatalog.mockResolvedValue(makeCharacter())
     await wrapper.get('[data-base-id="Machado de Batalha"] [data-choose-base]').trigger('click')
     await flushPromises()
-    expect(request).toHaveBeenCalledTimes(1)
-    const [path, init, token] = request.mock.calls[0]!
-    expect(path).toBe('/campaigns/c1/participants/me/character/items/from-catalog')
-    expect(init.method).toBe('POST')
-    expect(JSON.parse(init.body)).toEqual({ catalogItemId: 'magic', quantity: 1, baseCatalogItemId: 'Machado de Batalha' })
-    expect(token).toBe('tok')
+    // Through the sheet API (not a hand-built participants/me path), so the master's view of a player
+    // adds the base item to that player's bag. The route and body are pinned in character-api-target.spec.
+    expect(request).not.toHaveBeenCalled()
+    expect(api.addItemFromCatalog).toHaveBeenCalledTimes(1)
+    expect(api.addItemFromCatalog).toHaveBeenCalledWith(expect.objectContaining({ participantToken: 'tok' }), 'magic', 1, 'Machado de Batalha')
     expect(wrapper.find('[data-base-step]').exists()).toBe(false)
     expect(wrapper.get('[data-catalog-status]').text()).toContain('Arma +1 (Machado de Batalha)')
   })

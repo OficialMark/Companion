@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import { toRaw } from 'vue'
 import type { InventoryItem, InventoryItemData, SuppressedEffect } from '~/types/character'
 import { CATEGORY_LABEL } from '~/types/character'
@@ -23,7 +24,7 @@ const props = withDefaults(defineProps<{
   hideTitle?: boolean
 }>(), { compact: false, showFeedback: undefined, hideTitle: false })
 
-const character = useCharacterStore()
+const character = useSheetStore()
 const root = ref<HTMLElement | null>(null)
 const insideSheet = ref(false)
 const busyId = ref<string | null>(null)

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { dispatchCharacterChanged } from './character'
 import type {
   AttackAreaShape, BattlemapInvalidationEvent, BattlemapSnapshot, CampaignEvent, CampaignSnapshot, CreateMarkerRequest,
   DamageAppliedEvent, DiceRoll, Encounter, Participant, Session, StatusCondition
@@ -377,7 +378,8 @@ export const useCampaignStore = defineStore('campaign', {
       }
       if (event.type === 'CharacterChanged') {
         // Spec 011: only the id travels; the owner's other devices reload their own sheet.
-        await useCharacterStore().onRemoteChange((event.payload as { participantId: string }).participantId)
+        // 2026-12-03: also every player sheet the master has open, so the master sees the player's edits live.
+        await dispatchCharacterChanged((event.payload as { participantId: string }).participantId)
         return
       }
       if (event.type === 'DamageApplied') {

@@ -7,63 +7,74 @@ namespace Companion.Api.Endpoints;
 
 /// <summary>
 /// Spec 011, contracts/character-api.md. Character routes live under participants/me: the owner is
-/// the session's participant, never an id from the request. Catalogs are open to any participant.
+/// the session's participant. The same routes under participants/{participantId} let the campaign's
+/// master open and edit a player's sheet (2026-12-03); anyone else naming another id gets 403.
+/// Catalogs are open to any participant.
 /// </summary>
 public static class CharacterEndpoints
 {
     public static IEndpointRouteBuilder MapCharacterEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var me = endpoints.MapGroup("/api/campaigns/{campaignId:guid}/participants/me/character").WithTags("Character");
+        // The caller's own sheet, and (2026-12-03) the sheet of a player the master opened from the table.
+        // Same routes under both prefixes; the service decides who may name whom (CharacterService.ResolveOwner).
+        var groups = new[]
+        {
+            endpoints.MapGroup("/api/campaigns/{campaignId:guid}/participants/me/character").WithTags("Character"),
+            endpoints.MapGroup("/api/campaigns/{campaignId:guid}/participants/{participantId:guid}/character").WithTags("Character")
+        };
+        foreach (var me in groups)
+        {
 
         me.MapGet("/", async (Guid campaignId, bool? ifExists, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.GetAsync(campaignId, Token(request), ct, ifExists ?? false)));
+            Results.Ok(await service.GetAsync(campaignId, Owner(request), ct, ifExists ?? false)));
         me.MapPut("/", async (Guid campaignId, SaveSheetRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.SaveSheetAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.SaveSheetAsync(campaignId, Owner(request), body, ct)));
 
         me.MapPost("/items", async (Guid campaignId, SaveItemRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.AddItemAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.AddItemAsync(campaignId, Owner(request), body, ct)));
         me.MapPost("/items/from-catalog", async (Guid campaignId, AddFromCatalogRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.AddItemFromCatalogAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.AddItemFromCatalogAsync(campaignId, Owner(request), body, ct)));
         me.MapPut("/items/{itemId:guid}", async (Guid campaignId, Guid itemId, SaveItemRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.SaveItemAsync(campaignId, Token(request), itemId, body, ct)));
+            Results.Ok(await service.SaveItemAsync(campaignId, Owner(request), itemId, body, ct)));
         me.MapPost("/items/{itemId:guid}/equip", async (Guid campaignId, Guid itemId, EquipItemRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.EquipAsync(campaignId, Token(request), itemId, body, ct)));
+            Results.Ok(await service.EquipAsync(campaignId, Owner(request), itemId, body, ct)));
         me.MapDelete("/items/{itemId:guid}", async (Guid campaignId, Guid itemId, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.RemoveItemAsync(campaignId, Token(request), itemId, ct)));
+            Results.Ok(await service.RemoveItemAsync(campaignId, Owner(request), itemId, ct)));
 
         me.MapPost("/spells", async (Guid campaignId, SaveSpellRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.AddSpellAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.AddSpellAsync(campaignId, Owner(request), body, ct)));
         me.MapPost("/spells/from-catalog", async (Guid campaignId, AddSpellFromCatalogRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.AddSpellFromCatalogAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.AddSpellFromCatalogAsync(campaignId, Owner(request), body, ct)));
         me.MapPut("/spells/{spellId:guid}", async (Guid campaignId, Guid spellId, SaveSpellRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.SaveSpellAsync(campaignId, Token(request), spellId, body, ct)));
+            Results.Ok(await service.SaveSpellAsync(campaignId, Owner(request), spellId, body, ct)));
         me.MapDelete("/spells/{spellId:guid}", async (Guid campaignId, Guid spellId, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.RemoveSpellAsync(campaignId, Token(request), spellId, ct)));
+            Results.Ok(await service.RemoveSpellAsync(campaignId, Owner(request), spellId, ct)));
 
         me.MapPost("/rolls", async (Guid campaignId, SaveRollRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.AddRollAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.AddRollAsync(campaignId, Owner(request), body, ct)));
         me.MapPut("/rolls/{rollId:guid}", async (Guid campaignId, Guid rollId, SaveRollRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.SaveRollAsync(campaignId, Token(request), rollId, body, ct)));
+            Results.Ok(await service.SaveRollAsync(campaignId, Owner(request), rollId, body, ct)));
         me.MapPost("/rolls/{rollId:guid}/duplicate", async (Guid campaignId, Guid rollId, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.DuplicateRollAsync(campaignId, Token(request), rollId, ct)));
+            Results.Ok(await service.DuplicateRollAsync(campaignId, Owner(request), rollId, ct)));
         me.MapDelete("/rolls/{rollId:guid}", async (Guid campaignId, Guid rollId, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.RemoveRollAsync(campaignId, Token(request), rollId, ct)));
+            Results.Ok(await service.RemoveRollAsync(campaignId, Owner(request), rollId, ct)));
 
         // Spec 013, US2: features with a use counter. Every answer is the whole recalculated character.
         me.MapPost("/features", async (Guid campaignId, SaveFeatureRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.AddFeatureAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.AddFeatureAsync(campaignId, Owner(request), body, ct)));
         me.MapPut("/features/{featureId:guid}", async (Guid campaignId, Guid featureId, SaveFeatureRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.SaveFeatureAsync(campaignId, Token(request), featureId, body, ct)));
+            Results.Ok(await service.SaveFeatureAsync(campaignId, Owner(request), featureId, body, ct)));
         me.MapDelete("/features/{featureId:guid}", async (Guid campaignId, Guid featureId, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.RemoveFeatureAsync(campaignId, Token(request), featureId, ct)));
+            Results.Ok(await service.RemoveFeatureAsync(campaignId, Owner(request), featureId, ct)));
         me.MapPost("/features/{featureId:guid}/uses", async (Guid campaignId, Guid featureId, FeatureUsesRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.SpendFeatureAsync(campaignId, Token(request), featureId, body, ct)));
+            Results.Ok(await service.SpendFeatureAsync(campaignId, Owner(request), featureId, body, ct)));
         me.MapPost("/features/{featureId:guid}/restore", async (Guid campaignId, Guid featureId, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.RestoreFeatureAsync(campaignId, Token(request), featureId, ct)));
+            Results.Ok(await service.RestoreFeatureAsync(campaignId, Owner(request), featureId, ct)));
         me.MapPost("/features/{featureId:guid}/move", async (Guid campaignId, Guid featureId, MoveFeatureRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.MoveFeatureAsync(campaignId, Token(request), featureId, body, ct)));
+            Results.Ok(await service.MoveFeatureAsync(campaignId, Owner(request), featureId, body, ct)));
         me.MapPost("/rest", async (Guid campaignId, RestRequest body, HttpRequest request, CharacterService service, CancellationToken ct) =>
-            Results.Ok(await service.RestAsync(campaignId, Token(request), body, ct)));
+            Results.Ok(await service.RestAsync(campaignId, Owner(request), body, ct)));
+        }
 
         var catalog = endpoints.MapGroup("/api/campaigns/{campaignId:guid}/catalog").WithTags("Catalog");
         catalog.MapGet("/items", (Guid campaignId, string? q, ItemCategory? category, string? rarity, int? page, int? pageSize, bool? mundane,
@@ -94,6 +105,10 @@ public static class CharacterEndpoints
 
         return endpoints;
     }
+
+    /// <summary>The caller's token plus the player named in the route (absent under participants/me).</summary>
+    private static SheetOwner Owner(HttpRequest request) =>
+        new(Token(request), Guid.TryParse(request.RouteValues["participantId"]?.ToString(), out var id) ? id : null);
 
     private static string Token(HttpRequest request) => request.Headers["X-Participant-Token"].ToString();
 }

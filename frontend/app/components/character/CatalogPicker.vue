@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import type { CatalogItem, CatalogItemQuery, CatalogItemSummary, CatalogOrigin, CatalogSpell, CatalogSpellSummary, Character, ItemCategory } from '~/types/character'
 import { CATEGORY_LABEL, ORIGIN_LABEL } from '~/types/character'
 import ItemEditorModal, { CATEGORY_ORDER } from './ItemEditorModal.vue'
@@ -33,7 +34,7 @@ const BASE_PAGE_SIZE = 50
 const RARITIES = ['Comum', 'Incomum', 'Raro', 'Muito Raro', 'Lendário', 'Artefato', 'Varia']
 const SPELL_CLASSES = ['bardo', 'bruxo', 'clérigo', 'druida', 'feiticeiro', 'mago', 'paladino', 'patrulheiro']
 
-const character = useCharacterStore()
+const character = useSheetStore()
 const searchInput = ref<HTMLInputElement | null>(null)
 const baseSearchInput = ref<HTMLInputElement | null>(null)
 let opener: Element | null = null
@@ -203,17 +204,11 @@ watch(baseSearch, (value) => {
   }, SEARCH_DELAY_MS)
 })
 
-/** useCharacterApi.addItemFromCatalog does not send the base yet: same route, with baseCatalogItemId. */
 async function chooseBase(base: ItemSummary) {
   const target = baseFor.value
   if (!target) return
   addingId.value = base.id
-  const { request } = useCompanionApi()
-  const ok = await added(target.name, (_api, session) => request<Character>(
-    `/campaigns/${session.campaignId}/participants/me/character/items/from-catalog`,
-    { method: 'POST', body: JSON.stringify({ catalogItemId: target.id, quantity: 1, baseCatalogItemId: base.id }) },
-    session.participantToken
-  ))
+  const ok = await added(target.name, (api, session) => api.addItemFromCatalog(session, target.id, 1, base.id))
   addingId.value = null
   if (ok) {
     status.value = `${target.name} (${base.name}) foi para a mochila.`
