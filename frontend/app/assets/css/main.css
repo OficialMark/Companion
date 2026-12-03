@@ -268,7 +268,8 @@ input[type="checkbox"], input[type="range"] { min-height: 0; padding: 0; }
 .participant-open .role-label .icon { color: var(--gold); }
 .participant-list li.offline .participant-open .avatar { filter: grayscale(.6); opacity: .7; }
 .hidden-participants .link-button { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted rgba(215,174,93,.6); text-underline-offset: 3px; }
-.player-sheet-modal { width: min(1120px, 100%); max-height: calc(var(--vh) * .94); padding-top: 18px; }
+/* .modal-panel comes later in this file and sets 420px: the double class wins on specificity, not order. */
+.modal-panel.player-sheet-modal { width: min(1120px, 100%); max-height: calc(var(--vh) * .94); padding-top: 18px; }
 .player-sheet-close { position: sticky; top: 0; justify-self: end; z-index: 2; margin-bottom: -44px; }
 .player-sheet-modal .character-view { width: 100%; max-width: none; margin: 0; padding: 0; }
 .player-sheet-modal .character-header { padding-right: 52px; }
