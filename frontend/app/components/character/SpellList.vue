@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import type { CharacterSpell } from '~/types/character'
 import { ABILITY_LABEL } from '~/types/character'
 import SpellEditorModal from './SpellEditorModal.vue'
@@ -9,7 +10,7 @@ import { focusAfterRender, rowOf } from '~/utils/focus'
  * "Magias" tab (spec 011, US7). Spell save DC and spell attack come from the server's stats.
  * Descriptions are plain text shown with their line breaks; never rendered as HTML.
  */
-const character = useCharacterStore()
+const character = useSheetStore()
 const expanded = ref(new Set<string>())
 const confirmingId = ref<string | null>(null)
 const busyId = ref<string | null>(null)

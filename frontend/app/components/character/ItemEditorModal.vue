@@ -95,6 +95,7 @@ export type AbilityOverride = AbilityCode | ''
 </script>
 
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import { toRaw } from 'vue'
 import type { CatalogItem, InventoryItem, WeaponClass } from '~/types/character'
 import { CATEGORY_LABEL } from '~/types/character'
@@ -112,7 +113,7 @@ const emit = defineEmits<{ close: []; saved: [entry: CatalogItem] }>()
 
 const RARITY_OPTIONS = ['Comum', 'Incomum', 'Raro', 'Muito Raro', 'Lendário', 'Artefato', 'Varia']
 
-const character = useCharacterStore()
+const character = useSheetStore()
 const catalogMode = computed(() => Boolean(props.catalog))
 const entry = props.catalog?.entry ?? null
 const isNew = catalogMode.value ? !entry : !props.item

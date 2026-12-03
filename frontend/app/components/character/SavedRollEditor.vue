@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import { radioGroupKeydown } from '~/utils/focus'
 import type { SavedRoll } from '~/types/character'
 import RollConfigFields from '~/components/character/RollConfigFields.vue'
@@ -18,7 +19,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 
-const character = useCharacterStore()
+const character = useSheetStore()
 const name = ref(props.roll?.data.name ?? '')
 const icon = ref<SavedRollIcon>(props.roll && isSavedRollIcon(props.roll.data.icon) ? props.roll.data.icon : DEFAULT_SAVED_ROLL_ICON)
 const config = ref<RollConfig>(props.roll ? configFromSavedRoll(props.roll.data) : props.initial ? cloneConfig(props.initial) : emptyConfig())
@@ -67,13 +68,15 @@ async function save() {
   emit('saved')
 }
 
+// Esc inside the editor stops at its overlay (above), so a sheet dialog around it (the master's view of a
+// player) stays open. This window listener covers Esc with the focus outside the editor.
 function onKeydown(event: KeyboardEvent) { if (event.key === 'Escape' && !busy.value) emit('close') }
 onMounted(() => { window.addEventListener('keydown', onKeydown); nameInput.value?.focus() })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="saved-roll-editor-title" @click.self="!busy && emit('close')">
+  <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="saved-roll-editor-title" @click.self="!busy && emit('close')" @keydown.esc.stop="!busy && emit('close')">
     <form class="modal-panel saved-roll-editor" data-saved-roll-editor @submit.prevent="save">
       <div class="saved-roll-editor-head">
         <h2 id="saved-roll-editor-title"><Icon :name="icon" />{{ title }}</h2>

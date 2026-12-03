@@ -41,6 +41,21 @@ Toda escrita devolve o `CharacterDto` inteiro, já recalculado. Assim a tela nun
 | GET | `/api/campaigns/{id}/participants/me/character?ifExists=true` | — | `CharacterDto` se a ficha existe; 404 "Você ainda não tem ficha." sem criar a ficha (T073). |
 | PUT | `/api/campaigns/{id}/participants/me/character` | `{ data: CharacterSheetData, version }` (ficha inteira) | `CharacterDto` · 409 se `version` velha |
 
+**Ficha do jogador pelo mestre (2026-12-03).** Todas as rotas de `…/participants/me/character` (ficha, itens, magias, rolagens, características, descanso) existem também como `…/participants/{participantId}/character`. Regras, em `CharacterService.ResolveOwner`:
+
+| Quem chama | `{participantId}` | Resposta |
+|---|---|---|
+| Mestre da campanha | jogador da mesma campanha | Lê e edita a ficha dele como se fosse o dono (mesma versão, mesmo 409, mesmo `CharacterChanged` e `ParticipantUpdated`). |
+| Mestre da campanha | ele mesmo ou outro mestre | 403 "Somente jogadores possuem ficha pessoal." |
+| Mestre da campanha | participante de outra campanha ou id inexistente | 404 "Jogador não encontrado nesta campanha." |
+| Jogador | o próprio id | Igual a `participants/me`. |
+| Jogador | qualquer outro id | 403 "Somente o mestre pode abrir a ficha de outro participante." Nada muda. |
+| Sem sessão ou sessão de outra campanha | qualquer | 401 |
+
+Efeito conhecido da ficha única por nome (2026-11-20): a ficha que o mestre abre é a mesma do jogador em todas as mesas onde ele usa o mesmo nome. O mestre da mesa A vê itens e anotações ganhos na mesa B, e a edição dele move a barra de vida desse jogador na mesa B (`ParticipantUpdated` e `CharacterChanged` vão para todas as campanhas com esse nome, como já acontecia quando o próprio jogador editava). A rota em si só aceita jogadores da mesma campanha do mestre.
+
+O frontend abre com `?ifExists=true`: olhar não cria a ficha. Se o jogador ainda não tem ficha, o mestre vê o aviso e o botão "Criar ficha" (GET sem `ifExists`). `participants/me` continua 403 para o mestre.
+
 **Concorrência (T072).** Toda escrita da ficha (salvar ficha, itens, equipar, magias, rolagens salvas) grava a linha `CharacterSheets` conferindo a versão: a que o cliente mandou no PUT da ficha, ou a lida no começo da requisição nas outras rotas. Duas escritas simultâneas do mesmo dono não passam juntas: a segunda recebe 409 e nada dela é gravado. Isso garante o teto de 200 itens e uma armadura e um escudo equipados mesmo com pedidos em paralelo. Toda escrita muda `version`, então o cliente usa sempre a versão da última resposta.
 
 **Perfil de combate (T073, FR-010).** Com ficha, `PUT /api/campaigns/{id}/participants/me/combat-profile` e `PUT …/participants/me/initiative-modifier` respondem 409 "Iniciativa e vida vêm da sua ficha. Edite pela aba Ficha." e não mudam nada: iniciativa e PV da mesa vêm da ficha. Jogador sem ficha continua editando o perfil manual como antes.

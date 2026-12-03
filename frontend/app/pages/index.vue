@@ -10,6 +10,7 @@ import { useGameMode } from '~/composables/useGameMode'
 import { useFitToViewport } from '~/composables/useFitToViewport'
 import CompendiumTabs from '~/components/CompendiumTabs.vue'
 import SheetSummaryBar from '~/components/SheetSummaryBar.vue'
+import { resetPlayerSheetStores } from '~/stores/character'
 import CreatureSheetModal from '~/components/creatures/CreatureSheetModal.vue'
 import CampaignNotebook from '~/components/campaign/CampaignNotebook.vue'
 import { trapTab } from '~/utils/focus'
@@ -140,7 +141,7 @@ const images = useImageCacheStore()
 watch(() => store.isMaster, master => { if (!master) creatures.close() })
 // Spec 011: the player's own sheet; a new session (another account) starts from scratch.
 const character = useCharacterStore()
-watch(() => store.session?.participantToken, () => character.reset())
+watch(() => store.session?.participantToken, () => { character.reset(); resetPlayerSheetStores() })
 // Modo Jogo of a player with a character: the roll panel replaces the quick roller (US4). The character
 // is loaded on entering the Modo Jogo; without one (or while it fails to load) the quick roller stays.
 const isPlayer = computed(() => store.session?.role === 'Player')

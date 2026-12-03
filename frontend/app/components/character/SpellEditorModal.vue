@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import { toRaw } from 'vue'
 import type { CatalogSpell, CharacterSpell, CharacterSpellData } from '~/types/character'
 import { ABILITY_LABEL, ABILITY_ORDER } from '~/types/character'
@@ -14,7 +15,7 @@ const emit = defineEmits<{ close: []; saved: [entry: CatalogSpell] }>()
 
 const SPELL_CLASSES = ['bardo', 'bruxo', 'clérigo', 'druida', 'feiticeiro', 'mago', 'paladino', 'patrulheiro']
 
-const character = useCharacterStore()
+const character = useSheetStore()
 const catalogMode = computed(() => Boolean(props.catalog))
 const entry = props.catalog?.entry ?? null
 const isNew = catalogMode.value ? !entry : !props.spell

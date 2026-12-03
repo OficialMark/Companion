@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import DerivedStat from '~/components/character/DerivedStat.vue'
 import type { AbilityCode, ArmorType, CharacterSheetData, SkillTraining } from '~/types/character'
 import { ABILITY_LABEL, ABILITY_NAME, ABILITY_ORDER, SKILLS, abilityKey } from '~/types/character'
@@ -7,7 +8,7 @@ import { ABILITY_LABEL, ABILITY_NAME, ABILITY_ORDER, SKILLS, abilityKey } from '
  * Main tab of the player's sheet (spec 011, US1). Editable base fields write to the store's
  * draft; every derived number is read from `stats`, which only the server calculates.
  */
-const character = useCharacterStore()
+const character = useSheetStore()
 const draft = computed(() => character.draft!)
 const stats = computed(() => character.stats!)
 const stale = computed(() => character.stale)

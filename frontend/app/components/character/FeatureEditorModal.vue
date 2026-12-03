@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import { toRaw } from 'vue'
 import type { CharacterFeature, CharacterFeatureData, EffectType, FeatureRecovery } from '~/types/character'
 import { RECOVERY_LABEL } from '~/types/character'
@@ -11,7 +12,7 @@ import { EFFECT_SPECS, EFFECT_TYPES, MAX_EFFECTS, OP_LABEL, defaultEffect } from
 const props = defineProps<{ feature?: CharacterFeature | null }>()
 const emit = defineEmits<{ close: [] }>()
 
-const character = useCharacterStore()
+const character = useSheetStore()
 const isNew = !props.feature
 const source = props.feature ? structuredClone(toRaw(props.feature.data)) : null
 const form = reactive({

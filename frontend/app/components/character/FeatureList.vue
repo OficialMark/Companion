@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSheetStore } from '~/stores/character'
 import type { CharacterFeature, RestKind } from '~/types/character'
 import { RECOVERY_LABEL } from '~/types/character'
 import FeatureEditorModal from './FeatureEditorModal.vue'
@@ -9,7 +10,7 @@ import { focusAfterRender, rowOf } from '~/utils/focus'
  * Every change goes to the server (deltas, never values), queued with the other writes of this device,
  * so two quick taps on -1 are two uses spent.
  */
-const character = useCharacterStore()
+const character = useSheetStore()
 const expanded = ref(new Set<string>())
 const confirmingId = ref<string | null>(null)
 const busy = ref(false)

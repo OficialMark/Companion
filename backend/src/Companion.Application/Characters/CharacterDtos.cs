@@ -4,6 +4,18 @@ namespace Companion.Application.Characters;
 
 // Spec 011, contracts/character-api.md. Versions travel as base64 rowversions.
 
+/// <summary>
+/// Whose sheet a call reads or writes. <see cref="Token"/> is always the caller's session.
+/// <see cref="ParticipantId"/> is null for <c>participants/me</c> (the caller's own sheet) or the id of
+/// the player the master opened from the table (2026-12-03): only the master of that campaign may name
+/// another participant, and only a player of the same campaign. A string converts to the caller's own
+/// sheet, so internal callers and tests keep passing just the token.
+/// </summary>
+public readonly record struct SheetOwner(string Token, Guid? ParticipantId = null)
+{
+    public static implicit operator SheetOwner(string token) => new(token);
+}
+
 public sealed record InventoryItemDto(Guid Id, int SortOrder, Guid? CatalogItemId, string Version, InventoryItemData Data);
 
 public sealed record CharacterSpellDto(Guid Id, int SortOrder, Guid? CatalogSpellId, CharacterSpellData Data);
